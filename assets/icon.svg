@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="软件包转换器">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#5C9BFF"/>
+      <stop offset="1" stop-color="#2F6FED"/>
+    </linearGradient>
+  </defs>
+  <rect x="6" y="6" width="244" height="244" rx="56" fill="url(#bg)"/>
+
+  <!-- 软件包（等距立方体） -->
+  <g fill="none" stroke="#FFFFFF" stroke-width="11" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M78 90 L128 64 L178 90 L178 148 L128 174 L78 148 Z"/>
+    <path d="M78 90 L128 116 L178 90"/>
+    <path d="M128 116 L128 174"/>
+  </g>
+
+  <!-- 转换（双向箭头） -->
+  <g fill="none" stroke="#DCE9FF" stroke-width="11" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M86 202 L152 202"/>
+    <path d="M140 190 L154 202 L140 214"/>
+    <path d="M170 230 L104 230"/>
+    <path d="M116 218 L102 230 L116 242"/>
+  </g>
+</svg>

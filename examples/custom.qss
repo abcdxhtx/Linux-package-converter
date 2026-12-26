@@ -1,0 +1,27 @@
+/* 示例自定义 QSS
+ *
+ * 它会追加在内置主题之后，因此这里写的规则会覆盖同名样式；
+ * 未写的部分继续沿用内置主题。
+ *
+ * 导入方式：
+ *   设置 → 外观 → 主题（QSS 样式表） → 导入…
+ */
+
+/* 卡片与按钮改用更大的圆角（导入后立即生效） */
+#converterCard {
+    border-radius: 18px;
+}
+QPushButton {
+    border-radius: 12px;
+}
+
+/* 需要换主色时，取消下面这段注释即可：
+#versionButton, #cardMeta {
+    color: #B45309;
+    background-color: #FFF4E5;
+    border-color: #F5C078;
+}
+#converterCard:hover {
+    border-color: #F59E0B;
+}
+*/

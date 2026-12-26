@@ -1,0 +1,465 @@
+"""生成 Arch Linux 软件包（.pkg.tar.zst）：.PKGINFO / .MTREE / tar。"""
+
+from __future__ import annotations
+
+import gzip
+import hashlib
+import os
+import shutil
+import stat
+import subprocess
+import tarfile
+import tempfile
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Callable
+
+from converters.errors import ConversionError
+
+Logger = Callable[[str], None]
+
+# Arch 官方 makepkg 的 COMPRESSZST 默认就是 zstd 的默认级别（3），
+# 不指定 -19。级别 19 在不可压缩数据上只有约 3 MB/s，会让进度长时间卡在压缩阶段。
+DEFAULT_ZSTD_LEVEL = 3
+# (已完成量, 总量) -> None，用于上报细分进度
+ProgressFn = Callable[[int, int], None]
+
+
+@dataclass
+class ArchPackageMetadata:
+    pkgname: str
+    pkgver: str  # 完整版本，含 [epoch:]pkgver-pkgrel
+    pkgdesc: str
+    arch: str
+    packager: str
+    url: str = ""
+    license: str = ""
+    depends: list[str] = field(default_factory=list)
+    optdepends: list[str] = field(default_factory=list)
+    provides: list[str] = field(default_factory=list)
+    conflicts: list[str] = field(default_factory=list)
+    replaces: list[str] = field(default_factory=list)
+    backup: list[str] = field(default_factory=list)
+    builddate: int = field(default_factory=lambda: int(time.time()))
+    size: int = 0
+
+    @property
+    def pkgbase(self) -> str:
+        return self.pkgname
+
+    @property
+    def filename(self) -> str:
+        return f"{self.pkgname}-{self.pkgver}-{self.arch}.pkg.tar.zst"
+
+
+def build_arch_package(
+    staging_dir: Path,
+    destination_dir: Path,
+    metadata: ArchPackageMetadata,
+    log: Logger,
+    temp_dir: Path | None = None,
+    progress: Callable[[int, str], None] | None = None,
+    compression_level: int = DEFAULT_ZSTD_LEVEL,
+) -> Path:
+    """把已整理好的文件树打包成 Arch 包，返回输出路径。
+
+    progress 收到的是整体百分比（打包阶段占 82%~99%），
+    内部会把 .MTREE / 写 tar / 压缩各自的细分进度换算进去。
+    """
+    destination_dir.mkdir(parents=True, exist_ok=True)
+    metadata.size = _installed_size(staging_dir)
+
+    last_percent = -1
+
+    def stage_percent(ratio: float) -> int:
+        # 打包阶段整体映射到 82~99，留 100 给调用方的「完成」
+        return 82 + int(max(0.0, min(1.0, ratio)) * 17)
+
+    def emit(ratio: float, message: str) -> None:
+        """只在百分比变化时上报，且保证只增不减（各阶段边界可能重叠）。"""
+        nonlocal last_percent
+        if progress is None:
+            return
+        percent = stage_percent(ratio)
+        if percent <= last_percent:
+            return
+        last_percent = percent
+        progress(percent, message)
+
+    pkg_info_path = staging_dir / ".PKGINFO"
+    pkg_info_path.write_text(_render_pkginfo(metadata), encoding="utf-8")
+
+    log("生成 .MTREE")
+    emit(0.0, "生成 .MTREE")
+    mtree = _render_mtree(
+        staging_dir,
+        metadata.builddate,
+        progress=lambda done, total: emit(
+            0.35 * (done / total if total else 1.0),
+            f"计算校验和 {done}/{total} 字节",
+        ),
+    )
+    (staging_dir / ".MTREE").write_bytes(
+        gzip.compress(mtree.encode("utf-8"), compresslevel=9, mtime=0)
+    )
+
+    output_path = destination_dir / metadata.filename
+    log(f"打包 {output_path.name}")
+
+    # 中间 tar 也放在同一块盘上（默认输出目录），避免占用 /tmp 内存盘
+    with tempfile.TemporaryDirectory(
+        prefix="deb2arch-tar-", dir=str(temp_dir) if temp_dir else None
+    ) as tmpdir:
+        tar_path = Path(tmpdir) / "package.tar"
+        _write_tar(
+            staging_dir,
+            tar_path,
+            metadata.builddate,
+            progress=lambda done, total: emit(
+                0.35 + 0.45 * (done / total if total else 1.0),
+                f"打包文件 {done}/{total} 字节",
+            ),
+        )
+        _zstd_compress_file(
+            tar_path,
+            output_path,
+            progress=lambda done, total: emit(
+                0.84 + 0.16 * (done / total if total else 1.0),
+                f"压缩 {done}/{total} 字节",
+            ),
+            level=compression_level,
+        )
+
+    return output_path
+
+
+def build_arch_folder(
+    staging_dir: Path,
+    destination_dir: Path,
+    metadata: ArchPackageMetadata,
+    log: Logger,
+    progress: Callable[[int, str], None] | None = None,
+) -> Path:
+    """把整理好的文件树输出为一个文件夹（保持解包状态，不做 tar+zstd 打包）。
+
+    返回新建的文件夹路径，目录内包含 .PKGINFO / .MTREE 与解包后的文件树。
+    """
+    destination_dir.mkdir(parents=True, exist_ok=True)
+    metadata.size = _installed_size(staging_dir)
+
+    (staging_dir / ".PKGINFO").write_text(_render_pkginfo(metadata), encoding="utf-8")
+    log("生成 .MTREE")
+    mtree = _render_mtree(staging_dir, metadata.builddate)
+    (staging_dir / ".MTREE").write_bytes(
+        gzip.compress(mtree.encode("utf-8"), compresslevel=9, mtime=0)
+    )
+
+    out_dir = destination_dir / f"{metadata.pkgname}-{metadata.pkgver}-{metadata.arch}"
+    if out_dir.exists():
+        shutil.rmtree(out_dir)
+    shutil.copytree(staging_dir, out_dir)
+    log(f"输出文件夹 {out_dir.name}")
+    if progress is not None:
+        progress(99, "输出文件夹")
+    return out_dir
+
+
+def _render_pkginfo(metadata: ArchPackageMetadata) -> str:
+    lines = [
+        "# Generated by 软件包转换器 / deb2arch",
+        f"pkgname = {metadata.pkgname}",
+        f"pkgbase = {metadata.pkgbase}",
+        "xdata = pkgtype=pkg",
+        f"pkgver = {metadata.pkgver}",
+        f"pkgdesc = {_one_line(metadata.pkgdesc)}",
+    ]
+    if metadata.url:
+        lines.append(f"url = {_one_line(metadata.url)}")
+    lines.extend(
+        [
+            f"builddate = {int(metadata.builddate)}",
+            f"packager = {_one_line(metadata.packager)}",
+            f"size = {metadata.size}",
+            f"arch = {metadata.arch}",
+        ]
+    )
+    if metadata.license:
+        lines.append(f"license = {_one_line(metadata.license)}")
+    for dep in _unique(metadata.depends):
+        lines.append(f"depend = {dep}")
+    for dep in _unique(metadata.optdepends):
+        lines.append(f"optdepend = {dep}")
+    for item in _unique(metadata.provides):
+        lines.append(f"provides = {item}")
+    for item in _unique(metadata.conflicts):
+        lines.append(f"conflict = {item}")
+    for item in _unique(metadata.replaces):
+        lines.append(f"replaces = {item}")
+    for item in _unique(metadata.backup):
+        lines.append(f"backup = {item.lstrip('/')}")
+    return "\n".join(lines) + "\n"
+
+
+def _one_line(value: str) -> str:
+    return " ".join(value.split())
+
+
+def _unique(items: list[str]) -> list[str]:
+    seen: set[str] = set()
+    result: list[str] = []
+    for item in items:
+        if item and item not in seen:
+            seen.add(item)
+            result.append(item)
+    return result
+
+
+def _installed_size(root: Path) -> int:
+    total = 0
+    for dirpath, _dirnames, filenames in os.walk(root):
+        for name in filenames:
+            path = Path(dirpath) / name
+            try:
+                st = path.lstat()
+            except OSError:
+                continue
+            if stat.S_ISREG(st.st_mode):
+                total += st.st_size
+    return total
+
+
+def _iter_tree(root: Path, skip: set[str] | None = None):
+    """按相对路径排序遍历（含目录）。"""
+    entries: list[tuple[str, Path]] = []
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames.sort()
+        rel_dir = Path(dirpath).relative_to(root)
+        if str(rel_dir) != ".":
+            entries.append((rel_dir.as_posix(), Path(dirpath)))
+        for name in sorted(filenames):
+            if skip and name in skip:
+                continue
+            path = Path(dirpath) / name
+            entries.append((path.relative_to(root).as_posix(), path))
+    entries.sort(key=lambda item: item[0])
+    return entries
+
+
+def _render_mtree(
+    root: Path, builddate: int, progress: ProgressFn | None = None
+) -> str:
+    lines = ["#mtree", "/set type=file uid=0 gid=0 mode=644"]
+    entries = _iter_tree(root, skip={".MTREE"})
+    # 按「文件总字节数」而不是文件个数算进度：大文件算 sha256 很慢，
+    # 按个数算会让进度长时间停住。
+    total = 0
+    for _rel, path in entries:
+        try:
+            st = path.lstat()
+        except OSError:
+            continue
+        if stat.S_ISREG(st.st_mode):
+            total += st.st_size
+    done = 0
+    if progress is not None:
+        progress(0, total or 1)
+
+    for rel, path in entries:
+        st = path.lstat()
+        mtime = f"{float(builddate):.1f}"
+        mode = stat.S_IMODE(st.st_mode)
+        if stat.S_ISDIR(st.st_mode):
+            lines.append(f"./{rel} time={mtime} mode={mode:o} type=dir")
+        elif stat.S_ISLNK(st.st_mode):
+            lines.append(
+                f"./{rel} time={mtime} mode=777 type=link link={os.readlink(path)}"
+            )
+        elif stat.S_ISREG(st.st_mode):
+            if progress is None:
+                digest = _sha256_file(path)
+            else:
+                def on_chunk(count: int, _total=total) -> None:
+                    nonlocal done
+                    done += count
+                    progress(done, _total or 1)
+
+                digest = _sha256_file(path, on_chunk=on_chunk)
+            lines.append(
+                f"./{rel} time={mtime} mode={mode:o} size={st.st_size} sha256digest={digest}"
+            )
+    return "\n".join(lines) + "\n"
+
+
+def _sha256_file(path: Path, on_chunk=None) -> str:
+    """算 SHA256；on_chunk(n) 每读一块回调一次，便于上报大文件的进度。"""
+    digest = hashlib.sha256()
+    with path.open("rb") as fp:
+        for chunk in iter(lambda: fp.read(256 * 1024), b""):
+            digest.update(chunk)
+            if on_chunk is not None:
+                on_chunk(len(chunk))
+    return digest.hexdigest()
+
+
+def _write_tar(
+    root: Path, tar_path: Path, builddate: int, progress: ProgressFn | None = None
+) -> None:
+    entries = _iter_tree(root)
+    inode_map: dict[tuple[int, int], str] = {}
+
+    # 统计真正会被写入数据的字节数：硬链接只写链接项、不重复写数据，
+    # 所以每个 inode 只算一次，否则进度会超过 100%。
+    total = 0
+    seen_inodes: set[tuple[int, int]] = set()
+    for _rel, path in entries:
+        try:
+            st = path.lstat()
+        except OSError:
+            continue
+        if not stat.S_ISREG(st.st_mode):
+            continue
+        key = (st.st_dev, st.st_ino)
+        if st.st_nlink > 1:
+            if key in seen_inodes:
+                continue
+            seen_inodes.add(key)
+        total += st.st_size
+
+    done = 0
+    if progress is not None:
+        progress(0, total)
+
+    def on_read(count: int) -> None:
+        nonlocal done
+        done += count
+        if progress is not None and total:
+            progress(done, total)
+
+    with tarfile.open(tar_path, "w", format=tarfile.PAX_FORMAT) as tar:
+        for rel, path in entries:
+            st = path.lstat()
+            info = tarfile.TarInfo(rel)
+            info.uid = info.gid = 0
+            info.uname = info.gname = "root"
+            info.mtime = builddate
+
+            if stat.S_ISDIR(st.st_mode):
+                info.type = tarfile.DIRTYPE
+                info.mode = stat.S_IMODE(st.st_mode)
+                tar.addfile(info)
+            elif stat.S_ISLNK(st.st_mode):
+                info.type = tarfile.SYMTYPE
+                info.mode = 0o777
+                info.linkname = os.readlink(path)
+                tar.addfile(info)
+            elif stat.S_ISREG(st.st_mode):
+                key = (st.st_dev, st.st_ino)
+                if st.st_nlink > 1 and key in inode_map:
+                    info.type = tarfile.LNKTYPE
+                    info.linkname = inode_map[key]
+                    info.mode = stat.S_IMODE(st.st_mode)
+                    tar.addfile(info)
+                    continue
+                if st.st_nlink > 1:
+                    inode_map[key] = rel
+                info.type = tarfile.REGTYPE
+                info.mode = stat.S_IMODE(st.st_mode)
+                info.size = st.st_size
+                # 用 fileobj 分块写入：单个大文件也能持续上报进度
+                with path.open("rb") as fp:
+                    tar.addfile(info, _ChunkedReader(fp, st.st_size, on_read))
+
+
+class _ChunkedReader:
+    """包装文件对象，每读一块就回调一次，用于细粒度进度上报。"""
+
+    def __init__(self, fileobj, size: int, on_read) -> None:
+        self._fp = fileobj
+        self._remaining = size
+        self._on_read = on_read
+
+    def read(self, n: int = -1) -> bytes:
+        if self._remaining <= 0:
+            return b""
+        want = 256 * 1024 if n is None or n < 0 else min(n, self._remaining)
+        data = self._fp.read(want)
+        self._remaining -= len(data)
+        if data and self._on_read is not None:
+            self._on_read(len(data))
+        return data
+
+
+def _zstd_compress_file(
+    source: Path,
+    destination: Path,
+    progress: ProgressFn | None = None,
+    level: int = DEFAULT_ZSTD_LEVEL,
+) -> None:
+    total = source.stat().st_size
+    done = 0
+    if progress is not None:
+        progress(0, total)
+
+    try:
+        from compression import zstd  # Python 3.14+
+
+        # 分块喂给压缩器，才能按字节上报进度。
+        # 块不宜过大：块越大，最后一块和 flush 的等待越久，观感上就是「卡住」。
+        compressor = zstd.ZstdCompressor(level=level)
+        block = 256 * 1024
+        with source.open("rb") as src, destination.open("wb") as dst:
+            while True:
+                chunk = src.read(block)
+                if not chunk:
+                    break
+                out = compressor.compress(chunk)
+                if out:
+                    dst.write(out)
+                done += len(chunk)
+                if progress is not None and total:
+                    progress(done, total)
+            # flush 前先报一次「收尾」，让界面知道还在干活而不是卡死
+            if progress is not None and total:
+                progress(total, total)
+            tail = compressor.flush()
+            if tail:
+                dst.write(tail)
+        return
+    except ImportError:
+        pass
+
+    try:
+        import zstandard  # type: ignore
+
+        compressor = zstandard.ZstdCompressor(level=level)
+        block = 256 * 1024
+        with source.open("rb") as src, destination.open("wb") as dst:
+            while True:
+                chunk = src.read(block)
+                if not chunk:
+                    break
+                out = compressor.compress(chunk)
+                if out:
+                    dst.write(out)
+                done += len(chunk)
+                if progress is not None and total:
+                    progress(done, total)
+            if progress is not None and total:
+                progress(total, total)
+            tail = compressor.flush()
+            if tail:
+                dst.write(tail)
+        return
+    except ImportError:
+        pass
+
+    if shutil.which("zstd") is None:
+        raise ConversionError("当前环境缺少 zstd 压缩支持，请安装 Python 3.14+、zstandard 或 zstd 命令")
+    result = subprocess.run(
+        ["zstd", f"-{level}", "-T0", "-f", "-o", str(destination), str(source)],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+    if result.returncode != 0:
+        raise ConversionError(f"zstd 压缩失败：{result.stderr.decode('utf-8', 'replace').strip()}")

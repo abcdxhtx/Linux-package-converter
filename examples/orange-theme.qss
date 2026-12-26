@@ -1,0 +1,23 @@
+/* 示例：用自定义 QSS 把主色换成暖橙色
+ * 导入方式：设置 → 外观 → 主题（QSS 样式表） → 导入…
+ */
+#versionButton, #cardMeta {
+    color: #B45309;
+    background-color: #FFF4E5;
+    border-color: #F0C27A;
+}
+#versionButton:hover {
+    background-color: #FFE8C7;
+}
+#converterCard:hover {
+    border-color: #F59E0B;
+}
+#searchInput:focus {
+    border-color: #F59E0B;
+}
+QSlider::sub-page:horizontal {
+    background: #F59E0B;
+}
+QSlider::handle:horizontal {
+    border-color: #F59E0B;
+}

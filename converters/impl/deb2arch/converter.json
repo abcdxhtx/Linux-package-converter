@@ -1,0 +1,19 @@
+{
+  "id": "deb2arch",
+  "name": "deb 转 Arch Linux",
+  "description": "将 Debian / Ubuntu 的 .deb 软件包转换为 Arch Linux 的 .pkg.tar.zst 包。",
+  "module": "converters.impl.deb2arch",
+  "implemented": true,
+  "version": "1.0.0",
+  "release_date": "2026-12-13",
+  "developer": "github sxhtxa",
+  "developer_email": "923900290@qq.com",
+  "website": "",
+  "license": "MIT",
+  "category": "软件包格式转换",
+  "source_formats": ["deb"],
+  "target_formats": ["pkg.tar.zst"],
+  "changelog": [
+    "1.0.0（2026-12-13）：首个正式版本，支持 control/data 解析与依赖映射。"
+  ]
+}

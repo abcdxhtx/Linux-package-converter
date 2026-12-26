@@ -1,0 +1,12 @@
+{
+  "app_name": "软件包转换器",
+  "version": "0.5",
+  "version_label": "V0.5 测试版",
+  "organization": "sxhtxa",
+  "developer": "github sxhtxa",
+  "developer_email": "923900290@qq.com",
+  "license": "MIT",
+  "tech_stack": "PySide6 · Qt Widgets（.ui 静态界面）",
+  "description": "模块化的软件包格式转换工具。界面层与转换引擎完全分离，每个转换器都是独立模块，可按需安装、扩展或替换。",
+  "copyright": "© 2026 github sxhtxa · MIT License"
+}

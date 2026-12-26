@@ -1,0 +1,505 @@
+/* ============================================================
+   液态玻璃 Liquid Glass — QSS 主题（适配 软件包转换器）
+   ------------------------------------------------------------
+   写法：Qt 官方样式表语法，选择器使用本程序真实存在的 objectName。
+   说明：QSS 不是 CSS —— 不支持变量、嵌套、box-shadow、backdrop-filter、
+        多重背景。这里用 rgba 半透明层 + qlineargradient 近似玻璃质感，
+        阴影等无法表达的效果已省略。
+
+   导入：设置 → 外观 → 主题（QSS 样式表） → 导入…
+   ============================================================ */
+
+
+/* ------------------------------------------------------------
+   1. 全局
+   ------------------------------------------------------------ */
+QWidget {
+    color: #3E3E3E;
+    font-family: "微软雅黑", "Microsoft YaHei", "Segoe UI", sans-serif;
+}
+
+/* 底色用柔和渐变，半透明白面板叠上去才有「玻璃」层次感。
+   QSS 不支持多重背景，这里用两段 qlineargradient 近似斜向光晕。 */
+QMainWindow,
+QDialog {
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
+                                stop:0 #E8EDF5,
+                                stop:0.45 #F2F4F8,
+                                stop:1 #E4EAF2);
+}
+
+/* 中央容器透明，让窗口底色透出来 */
+#centralwidget,
+#mainPage,
+#appearancePage,
+#settingsStack,
+#settingsStackHost,
+#convertPage {
+    background-color: transparent;
+}
+
+QScrollArea,
+QScrollArea > QWidget,
+QScrollArea > QWidget > QWidget {
+    background: transparent;
+    border: none;
+}
+
+/* 滚动区域的 viewport 默认会自己刷底色，必须显式透明，
+   否则窗口渐变会被盖成纯白 */
+QScrollArea > QWidget#qt_scrollarea_viewport {
+    background: transparent;
+}
+
+
+/* ------------------------------------------------------------
+   2. 顶栏 / 底栏 —— 磨砂玻璃条
+   ------------------------------------------------------------ */
+#topBar {
+    background-color: rgba(255, 255, 255, 205);
+    border: none;
+    border-bottom: 1px solid rgba(51, 51, 51, 46);
+}
+
+#bottomBar {
+    background-color: rgba(255, 255, 255, 185);
+    border: none;
+    border-top: 1px solid rgba(51, 51, 51, 46);
+}
+
+
+/* ------------------------------------------------------------
+   3. 通用按钮 —— 玻璃块
+   ------------------------------------------------------------ */
+QPushButton {
+    background-color: rgba(255, 255, 255, 185);
+    color: #3E3E3E;
+    border: 1px solid rgba(51, 51, 51, 46);
+    border-radius: 10px;
+    padding: 6px 16px;
+}
+
+QPushButton:hover {
+    background-color: rgba(255, 255, 255, 170);
+    border-color: rgba(51, 51, 51, 55);
+}
+
+QPushButton:pressed {
+    background-color: rgba(235, 235, 235, 190);
+    border-color: rgba(51, 51, 51, 75);
+}
+
+QPushButton:disabled {
+    color: rgba(62, 62, 62, 100);
+    background-color: rgba(255, 255, 255, 60);
+    border-color: rgba(51, 51, 51, 16);
+}
+
+
+/* ------------------------------------------------------------
+   4. 顶栏三个特殊按钮 —— 胶囊玻璃
+   ------------------------------------------------------------ */
+#versionButton {
+    background-color: rgba(255, 255, 255, 140);
+    color: #3E3E3E;
+    border: 1px solid rgba(51, 51, 51, 30);
+    border-radius: 18px;
+    padding: 6px 18px;
+    font-weight: 600;
+}
+
+#versionButton:hover {
+    background-color: rgba(255, 255, 255, 200);
+    border-color: rgba(51, 51, 51, 55);
+}
+
+#settingsButton {
+    background-color: transparent;
+    border: 1px solid transparent;
+}
+
+#settingsButton:hover {
+    background-color: rgba(255, 255, 255, 170);
+    border-color: rgba(51, 51, 51, 40);
+}
+
+#exitButton {
+    background-color: transparent;
+    color: #A05050;
+    border: 1px solid transparent;
+}
+
+#exitButton:hover {
+    background-color: rgba(214, 69, 69, 30);
+    border-color: rgba(214, 69, 69, 70);
+}
+
+
+/* ------------------------------------------------------------
+   5. 搜索框 —— 内凹玻璃
+   ------------------------------------------------------------ */
+#searchInput {
+    background-color: rgba(255, 255, 255, 195);
+    color: #3E3E3E;
+    border: 1px solid rgba(51, 51, 51, 44);
+    border-radius: 12px;
+    padding: 7px 14px;
+    selection-background-color: rgba(120, 160, 220, 90);
+    selection-color: #2B2B2B;
+}
+
+#searchInput:hover {
+    border-color: rgba(51, 51, 51, 45);
+}
+
+#searchInput:focus {
+    background-color: rgba(255, 255, 255, 210);
+    border-color: rgba(90, 130, 200, 150);
+}
+
+
+/* ------------------------------------------------------------
+   6. 标题与说明文字
+   ------------------------------------------------------------ */
+#pageTitle,
+#settingsHeader,
+#convertTitle,
+#appNameLabel {
+    color: #3E3E3E;
+    font-weight: 700;
+    background: transparent;
+}
+
+#pageSubtitle,
+#appearanceHint,
+#sizeHintLabel,
+#qssHintLabel,
+#hintLabel,
+#convertSubtitle {
+    color: rgba(62, 62, 62, 170);
+    background: transparent;
+}
+
+#statusLabel,
+#descriptionLabel,
+#copyrightLabel,
+#qssPathLabel {
+    color: rgba(62, 62, 62, 150);
+    background: transparent;
+}
+
+#statusLabel[tone="success"] {
+    color: #2E7D5B;
+}
+
+#statusLabel[tone="error"] {
+    color: #B44A4A;
+}
+
+
+/* ------------------------------------------------------------
+   7. 引导菜单卡片 —— 玻璃板
+   ------------------------------------------------------------ */
+#converterCard {
+    background-color: rgba(255, 255, 255, 200);
+    border: 1px solid rgba(51, 51, 51, 42);
+    border-radius: 16px;
+}
+
+#converterCard:hover {
+    background-color: rgba(255, 255, 255, 190);
+    border-color: rgba(90, 130, 200, 140);
+}
+
+#cardName {
+    color: #3E3E3E;
+    background: transparent;
+    font-weight: 600;
+}
+
+#cardMeta {
+    color: rgba(62, 62, 62, 190);
+    background-color: rgba(255, 255, 255, 120);
+    border: 1px solid rgba(51, 51, 51, 30);
+    border-radius: 9px;
+    padding: 1px 9px;
+}
+
+#cardDesc {
+    color: rgba(62, 62, 62, 165);
+    background: transparent;
+}
+
+#cardArrow {
+    color: rgba(62, 62, 62, 130);
+    background: transparent;
+}
+
+#cardStatus {
+    border-radius: 9px;
+    padding: 1px 9px;
+    background-color: transparent;
+}
+
+#cardStatus[state="ready"] {
+    color: #2E7D5B;
+    background-color: rgba(46, 125, 91, 26);
+    border: 1px solid rgba(46, 125, 91, 80);
+}
+
+#cardStatus[state="pending"] {
+    color: rgba(62, 62, 62, 120);
+    background-color: transparent;
+    border: 1px solid rgba(51, 51, 51, 34);
+}
+
+
+/* ------------------------------------------------------------
+   8. 设置页侧边栏
+   ------------------------------------------------------------ */
+#settingsSidebar {
+    background-color: rgba(255, 255, 255, 190);
+    border: none;
+    border-right: 1px solid rgba(51, 51, 51, 44);
+}
+
+#sidebarTitle {
+    color: #3E3E3E;
+    font-weight: 700;
+    background: transparent;
+}
+
+QListWidget {
+    background-color: transparent;
+    border: none;
+    outline: 0;
+}
+
+QListWidget::item {
+    color: #3E3E3E;
+    padding: 6px 10px;
+    border-radius: 9px;
+    margin: 2px 0px;
+}
+
+QListWidget::item:hover {
+    background-color: rgba(255, 255, 255, 150);
+}
+
+QListWidget::item:selected {
+    color: #2B2B2B;
+    background-color: rgba(255, 255, 255, 220);
+    border: 1px solid rgba(51, 51, 51, 34);
+}
+
+
+/* ------------------------------------------------------------
+   9. 分组框 / 单选框 / 滑块
+   ------------------------------------------------------------ */
+QGroupBox {
+    background-color: rgba(255, 255, 255, 195);
+    border: 1px solid rgba(51, 51, 51, 40);
+    border-radius: 14px;
+    margin-top: 14px;
+    padding: 20px;
+    font-weight: 600;
+}
+
+QGroupBox::title {
+    subcontrol-origin: margin;
+    subcontrol-position: top left;
+    left: 16px;
+    padding: 0px 8px;
+    color: #3E3E3E;
+    background-color: transparent;
+}
+
+QRadioButton {
+    spacing: 8px;
+    background: transparent;
+}
+
+QRadioButton::indicator {
+    width: 16px;
+    height: 16px;
+    border-radius: 9px;
+    border: 1px solid rgba(51, 51, 51, 90);
+    background-color: rgba(255, 255, 255, 180);
+}
+
+QRadioButton::indicator:checked {
+    border: 5px solid rgba(90, 130, 200, 220);
+    background-color: #FFFFFF;
+}
+
+QSlider::groove:horizontal {
+    height: 6px;
+    background: rgba(51, 51, 51, 30);
+    border-radius: 3px;
+}
+
+QSlider::sub-page:horizontal {
+    background: rgba(90, 130, 200, 190);
+    border-radius: 3px;
+}
+
+QSlider::add-page:horizontal {
+    background: rgba(51, 51, 51, 30);
+    border-radius: 3px;
+}
+
+QSlider::handle:horizontal {
+    width: 16px;
+    height: 16px;
+    margin: -6px 0px;
+    border-radius: 9px;
+    border: 1px solid rgba(51, 51, 51, 70);
+    background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
+                                stop:0 #FFFFFF, stop:1 #E8E8E8);
+}
+
+QSlider::handle:horizontal:hover {
+    background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
+                                stop:0 #FFFFFF, stop:1 #D8E4F2);
+}
+
+QSlider:focus {
+    outline: 0;
+}
+
+#sizeValueLabel {
+    color: rgba(70, 110, 180, 220);
+    background: transparent;
+    font-weight: 600;
+}
+
+
+/* ------------------------------------------------------------
+   10. 转换对话框
+   ------------------------------------------------------------ */
+#logView {
+    background-color: rgba(255, 255, 255, 200);
+    color: #3E3E3E;
+    border: 1px solid rgba(51, 51, 51, 26);
+    border-radius: 12px;
+    padding: 8px;
+    font-family: "JetBrains Mono", "Consolas", "Noto Sans Mono", monospace;
+}
+
+QProgressBar {
+    background-color: rgba(255, 255, 255, 130);
+    color: #3E3E3E;
+    border: 1px solid rgba(51, 51, 51, 26);
+    border-radius: 8px;
+    text-align: center;
+    min-height: 16px;
+}
+
+QProgressBar::chunk {
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
+                                stop:0 rgba(120, 165, 225, 220),
+                                stop:1 rgba(90, 130, 200, 220));
+    border-radius: 7px;
+}
+
+#startButton {
+    background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
+                                stop:0 rgba(105, 145, 210, 235),
+                                stop:1 rgba(78, 118, 185, 235));
+    color: #FFFFFF;
+    border: 1px solid rgba(60, 95, 155, 220);
+    font-weight: 600;
+}
+
+#startButton:hover {
+    background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
+                                stop:0 rgba(120, 160, 225, 245),
+                                stop:1 rgba(90, 130, 200, 245));
+}
+
+#startButton:disabled {
+    background-color: rgba(255, 255, 255, 90);
+    color: rgba(62, 62, 62, 110);
+    border-color: rgba(51, 51, 51, 20);
+}
+
+#formLabelSource,
+#formLabelOutput {
+    color: rgba(62, 62, 62, 165);
+    background: transparent;
+}
+
+
+/* ------------------------------------------------------------
+   11. 关于对话框
+   ------------------------------------------------------------ */
+#logoLabel {
+    color: rgba(70, 110, 180, 230);
+    background-color: rgba(255, 255, 255, 150);
+    border: 1px solid rgba(51, 51, 51, 30);
+    border-radius: 24px;
+}
+
+#versionBadge {
+    color: rgba(70, 110, 180, 220);
+    background-color: rgba(255, 255, 255, 150);
+    border: 1px solid rgba(51, 51, 51, 30);
+    border-radius: 12px;
+    padding: 3px 12px;
+}
+
+#infoKeyDev,
+#infoKeyEmail,
+#infoKeyTech {
+    color: rgba(62, 62, 62, 150);
+    background: transparent;
+}
+
+#infoValue {
+    color: #3E3E3E;
+    background: transparent;
+    font-weight: 600;
+}
+
+QFrame#separator {
+    border: none;
+    border-top: 1px solid rgba(51, 51, 51, 26);
+}
+
+
+/* ------------------------------------------------------------
+   12. 滚动条 / 提示
+   ------------------------------------------------------------ */
+QScrollBar:vertical {
+    background: transparent;
+    width: 10px;
+    margin: 2px 0px;
+}
+
+QScrollBar::handle:vertical {
+    background: rgba(51, 51, 51, 60);
+    border-radius: 5px;
+    min-height: 36px;
+}
+
+QScrollBar::handle:vertical:hover {
+    background: rgba(51, 51, 51, 100);
+}
+
+QScrollBar::add-line:vertical,
+QScrollBar::sub-line:vertical {
+    height: 0px;
+}
+
+QScrollBar::add-page:vertical,
+QScrollBar::sub-page:vertical {
+    background: transparent;
+}
+
+QToolTip {
+    background-color: rgba(255, 255, 255, 235);
+    color: #3E3E3E;
+    border: 1px solid rgba(51, 51, 51, 40);
+    padding: 6px 8px;
+    border-radius: 8px;
+}
